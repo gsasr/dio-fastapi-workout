@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: workout
+      POSTGRES_USER: workout
+      POSTGRES_PASSWORD: ${WORKOUT_DB_PASSWORD:-workout_local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, workout, -d, workout]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    environment:
+      WORKOUT_DB_PASSWORD: ${WORKOUT_DB_PASSWORD:-workout_local}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [alembic, upgrade, head]
+
+  api:
+    build: .
+    environment:
+      WORKOUT_DB_PASSWORD: ${WORKOUT_DB_PASSWORD:-workout_local}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${WORKOUT_PORT:-8000}:8000"
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
